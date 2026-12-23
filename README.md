@@ -1,182 +1,106 @@
-# Day 51 — Integrated Backend Engineering Capstone: Architecture & Project Setup
+# Day 51 — Capstone Project Setup: Node.js, TypeScript & Express
 
 ## 1. Project Overview
 
-### Project name: Commerce Backend Platform
+### Project: Commerce Backend Platform
 
 Build a production-oriented backend for a small e-commerce platform.
 
-The application will allow users to:
+The application will support:
 
-- Register and authenticate.
-- Manage their profiles.
-- Browse products.
-- Create and manage orders.
-- Upload files.
-- View order history.
-- Receive asynchronous order notifications.
-- Access protected resources.
+- User registration and authentication.
+- User profile management.
+- Product management.
+- Order creation and order history.
+- File uploads.
+- Asynchronous order processing.
+- Caching and rate limiting.
+- Deployment to AWS.
 
-The goal is not to build a large e-commerce business. The goal is to implement realistic backend engineering patterns.
+The objective is to integrate the backend engineering concepts covered throughout the roadmap.
 
 ## 2. Technology Stack
 
-| Area                | Technology                     | Responsibility                                    |
-| ------------------- | ------------------------------ | ------------------------------------------------- |
-| Runtime             | Node.js                        | Backend execution                                 |
-| Language            | TypeScript                     | Type safety                                       |
-| Framework           | NestJS                         | Application structure                             |
-| Database            | PostgreSQL                     | Persistent application data                       |
-| Cache               | Redis                          | Caching, rate limiting and idempotency assistance |
-| ORM / Query         | Prisma or SQL repository layer | Database access                                   |
-| Validation          | Zod or class-validator         | Request validation                                |
-| Testing             | Jest or Node test runner       | Automated testing                                 |
-| Containers          | Docker                         | Application packaging                             |
-| Local orchestration | Docker Compose                 | Local services                                    |
-| File storage        | AWS S3                         | File storage                                      |
-| Messaging           | AWS SQS                        | Asynchronous processing                           |
-| Event routing       | EventBridge                    | Event distribution                                |
-| Compute             | AWS ECS Fargate                | Application deployment                            |
-| API entry           | Application Load Balancer      | HTTP traffic routing                              |
-| Infrastructure      | Terraform                      | Infrastructure provisioning                       |
-| CI/CD               | GitHub Actions                 | Automated build and deployment                    |
-| Monitoring          | CloudWatch                     | Logs and metrics                                  |
-
-Use one consistent database-access approach throughout the project. Do not mix Prisma and raw SQL arbitrarily. Use raw SQL where it offers a clear advantage, such as specific locking or performance-sensitive operations.
+| Area                | Technology          | Responsibility              |
+| ------------------- | ------------------- | --------------------------- |
+| Runtime             | Node.js             | Backend execution           |
+| Language            | TypeScript          | Type safety                 |
+| Framework           | Express.js          | HTTP API                    |
+| Database            | PostgreSQL          | Persistent data             |
+| Database access     | Prisma              | Queries and migrations      |
+| Cache               | Redis               | Caching and rate limiting   |
+| Validation          | Zod                 | Request validation          |
+| Testing             | Node.js test runner | Automated tests             |
+| HTTP testing        | Supertest           | API testing                 |
+| Containers          | Docker              | Application packaging       |
+| Local orchestration | Docker Compose      | Local dependencies          |
+| File storage        | AWS S3              | File storage                |
+| Messaging           | AWS SQS             | Asynchronous processing     |
+| Compute             | AWS ECS Fargate     | Application deployment      |
+| Infrastructure      | Terraform           | Infrastructure provisioning |
+| CI/CD               | GitHub Actions      | Automated deployment        |
+| Monitoring          | CloudWatch          | Logs and metrics            |
 
 ## 3. High-Level Architecture
 
 ```text
-                   Client
-                     |
-                     v
-              Application Load
-                 Balancer
-                     |
-                     v
-                NestJS API
-                ECS Fargate
-                     |
-          +----------+----------+
-          |          |          |
-          v          v          v
-      PostgreSQL   Redis       S3
-       (RDS)    (ElastiCache)  Files
+                     Client
+                       |
+                       v
+                  Express API
+                       |
+          +------------+------------+
+          |            |            |
+          v            v            v
+      PostgreSQL     Redis          S3
+      (Database)    (Cache)       (Files)
           |
           v
-     Persistent Data
+        Orders
+          |
+          v
+         SQS
+          |
+          v
+   Background Worker
+          |
+          v
+    Order Processing
 
-                NestJS API
-                     |
-                     v
-                    SQS
-                     |
-                     v
-              Background Worker
-                 (ECS/Lambda)
-                     |
-          +----------+----------+
-          |                     |
-          v                     v
-       Database             EventBridge
-                                |
-                                v
-                         Other Consumers
+Infrastructure:
+Terraform + AWS
 
-      Terraform provisions infrastructure
+CI/CD:
+GitHub Actions
 
-      GitHub Actions handles CI/CD
-
-      CloudWatch collects logs and metrics
+Monitoring:
+CloudWatch
 ```
 
-This is the target architecture, not something we will deploy all at once. We will build it incrementally.
+This is the intended architecture. We will implement it incrementally.
 
-## 4. Core Application Modules
+## 4. Project Structure
 
-Organize the backend into the following modules.
-
-### Authentication Module
-
-Responsibilities:
-
-- User registration.
-- Login.
-- Password hashing.
-- Access token generation.
-- Refresh token handling.
-- Authentication guards.
-- Authorization basics.
-
-### Users Module
-
-Responsibilities:
-
-- Get user profile.
-- Update profile.
-- Delete account.
-- User-related database operations.
-
-### Products Module
-
-Responsibilities:
-
-- Create products.
-- List products.
-- Get product details.
-- Update products.
-- Delete products.
-- Search and pagination.
-
-### Orders Module
-
-Responsibilities:
-
-- Create orders.
-- Get order details.
-- List user orders.
-- Update order status.
-- Prevent duplicate order creation.
-- Maintain order consistency.
-
-### Files Module
-
-Responsibilities:
-
-- Upload files.
-- Store file metadata.
-- Generate presigned URLs.
-- Delete files.
-- Validate file type and size.
-
-### Notifications Module
-
-Responsibilities:
-
-- Process asynchronous messages.
-- Send order notifications.
-- Retry failed processing.
-- Handle dead-letter messages.
-
-## 5. Suggested Project Structure
+Start with this structure:
 
 ```text
 commerce-backend/
 │
 ├── src/
-│   ├── main.ts
-│   ├── app.module.ts
-│   │
-│   ├── common/
-│   │   ├── filters/
-│   │   ├── guards/
-│   │   ├── interceptors/
-│   │   ├── decorators/
-│   │   └── utils/
+│   ├── app.ts
+│   ├── server.ts
 │   │
 │   ├── config/
-│   │   ├── configuration.ts
-│   │   └── validation.ts
+│   │   ├── env.ts
+│   │   └── index.ts
+│   │
+│   ├── database/
+│   │   └── prisma.ts
+│   │
+│   ├── redis/
+│   │   └── redis.ts
+│   │
+│   ├── middleware/
 │   │
 │   ├── modules/
 │   │   ├── auth/
@@ -186,19 +110,19 @@ commerce-backend/
 │   │   ├── files/
 │   │   └── notifications/
 │   │
-│   ├── database/
-│   │   ├── database.module.ts
-│   │   └── database.service.ts
+│   ├── common/
+│   │   ├── errors/
+│   │   ├── utils/
+│   │   └── types/
 │   │
-│   └── infrastructure/
-│       ├── redis/
-│       ├── queue/
-│       └── storage/
+│   └── health/
+│       ├── health.controller.ts
+│       └── health.service.ts
 │
 ├── prisma/
 │   └── schema.prisma
 │
-├── test/
+├── tests/
 │   ├── unit/
 │   └── integration/
 │
@@ -216,237 +140,421 @@ commerce-backend/
 ├── .env.example
 ├── .gitignore
 ├── package.json
+├── tsconfig.json
 └── README.md
 ```
 
-Keep modules cohesive. Avoid introducing unnecessary abstractions before there is a real need.
+Do not create empty files just to fill the structure. Create the initial directories and add files as functionality is implemented.
 
-## 6. Initial Database Design
+## 5. Initialize the Project
 
-Start with these tables:
+Create the project:
 
-### users
+```bash
+mkdir commerce-backend
+cd commerce-backend
 
-| Column        | Type      | Notes           |
-| ------------- | --------- | --------------- |
-| id            | UUID      | Primary key     |
-| email         | VARCHAR   | Unique          |
-| password_hash | VARCHAR   | Hashed password |
-| name          | VARCHAR   | User name       |
-| created_at    | TIMESTAMP | Creation time   |
-| updated_at    | TIMESTAMP | Last update     |
-
-### products
-
-| Column      | Type      | Notes                |
-| ----------- | --------- | -------------------- |
-| id          | UUID      | Primary key          |
-| name        | VARCHAR   | Product name         |
-| description | TEXT      | Optional description |
-| price       | NUMERIC   | Monetary value       |
-| stock       | INTEGER   | Available stock      |
-| created_at  | TIMESTAMP | Creation time        |
-| updated_at  | TIMESTAMP | Last update          |
-
-### orders
-
-| Column          | Type      | Notes                        |
-| --------------- | --------- | ---------------------------- |
-| id              | UUID      | Primary key                  |
-| user_id         | UUID      | Foreign key                  |
-| status          | VARCHAR   | Order status                 |
-| total_amount    | NUMERIC   | Order total                  |
-| idempotency_key | VARCHAR   | Duplicate-request protection |
-| created_at      | TIMESTAMP | Creation time                |
-
-### order_items
-
-| Column     | Type    | Notes            |
-| ---------- | ------- | ---------------- |
-| id         | UUID    | Primary key      |
-| order_id   | UUID    | Foreign key      |
-| product_id | UUID    | Foreign key      |
-| quantity   | INTEGER | Ordered quantity |
-| unit_price | NUMERIC | Price snapshot   |
-
-Important design decisions:
-
-- Use foreign keys.
-- Add appropriate indexes.
-- Store monetary values using `NUMERIC`, not floating-point types.
-- Store product price at order time in `order_items`.
-- Prevent invalid stock values using database constraints.
-- Enforce idempotency with a suitable unique constraint.
-- Use transactions when creating orders and changing stock.
-
-## 7. Local Development Architecture
-
-Use Docker Compose for local dependencies.
-
-Initial services:
-
-```text
-NestJS API
-PostgreSQL
-Redis
+npm init -y
 ```
 
-The application should connect to services using their Compose service names.
+Install application dependencies:
 
-Example local connection values:
-
-```env
-NODE_ENV=development
-
-PORT=3000
-
-DATABASE_URL=postgresql://app:app_password@postgres:5432/commerce
-
-REDIS_URL=redis://redis:6379
-
-AWS_REGION=ap-south-1
-S3_BUCKET_NAME=commerce-local-files
+```bash
+npm install express dotenv zod
+npm install @prisma/client
+npm install redis
 ```
 
-These are development examples only. Never commit real production credentials.
+Install development dependencies:
 
-## 8. Engineering Standards
+```bash
+npm install -D typescript tsx
+npm install -D @types/node @types/express
+npm install -D prisma
+npm install -D eslint prettier
+npm install -D supertest @types/supertest
+```
 
-Apply these standards throughout the project.
+Initialize TypeScript:
 
-### Application design
+```bash
+npx tsc --init
+```
 
-- Keep controllers thin.
-- Put business logic in services.
-- Keep persistence logic in repositories or a well-defined data-access layer.
-- Validate incoming data.
-- Use consistent error responses.
-- Avoid leaking internal errors to clients.
+Configure a strict TypeScript setup. Important options include:
 
-### Database
+```json
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "rootDir": "./src",
+    "outDir": "./dist",
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true
+  },
+  "include": ["src/**/*.ts"]
+}
+```
 
-- Use migrations.
-- Use transactions for multi-step business operations.
-- Add database constraints.
-- Avoid unnecessary queries.
-- Use pagination for collection endpoints.
+Use consistent Node.js module conventions throughout the project. With NodeNext, make sure relative imports follow the emitted JavaScript module conventions.
 
-### Redis
+## 6. Configure Package Scripts
 
-- Use TTLs for cache entries.
-- Define cache invalidation rules.
-- Treat PostgreSQL as the source of truth.
-- Consider Redis failure behavior for every feature.
-
-### Security
-
-- Hash passwords securely.
-- Never log passwords or tokens.
-- Validate and limit uploads.
-- Apply authentication and authorization.
-- Use environment-based configuration.
-- Follow least privilege.
-
-### Testing
-
-- Unit test business logic.
-- Integration test database operations.
-- Test important HTTP behavior.
-- Include failure scenarios.
-- Test concurrency-sensitive operations.
-
-### Operations
-
-- Provide a health endpoint.
-- Use structured logs.
-- Handle graceful shutdown.
-- Keep application configuration external.
-- Make the container run as a non-root user.
-
-## 9. Day 51 Practical Tasks
-
-### Task A — Create the repository
-
-Create a new GitHub repository named:
-
-`commerce-backend`
-
-Initialize the Node.js TypeScript NestJS project.
-
-### Task B — Configure the project
-
-- Configure TypeScript.
-- Configure ESLint and formatting.
-- Configure environment variables.
-- Add `.env.example`.
-- Configure application startup.
-- Add a health endpoint.
-
-### Task C — Prepare the infrastructure locally
-
-Create Docker Compose services for:
-
-- PostgreSQL.
-- Redis.
-
-Confirm that the NestJS application can connect to both services.
-
-### Task D — Prepare project documentation
-
-Create a root README containing:
-
-- Project description.
-- Technology stack.
-- Architecture overview.
-- Local setup instructions.
-- Environment configuration.
-- Available scripts.
-- Testing commands.
-
-### Task E — Verify the foundation
-
-Confirm:
-
-- The application starts.
-- The health endpoint responds.
-- PostgreSQL is reachable.
-- Redis is reachable.
-- Environment validation works.
-- The application shuts down cleanly.
-
-## 10. Suggested Scripts
-
-Your `package.json` should eventually expose scripts similar to:
+Add scripts similar to:
 
 ```json
 {
   "scripts": {
-    "start:dev": "nest start --watch",
-    "build": "nest build",
-    "start:prod": "node dist/main.js",
+    "dev": "tsx watch src/server.ts",
+    "build": "tsc",
+    "start": "node dist/server.js",
     "lint": "eslint .",
-    "test": "jest",
-    "test:e2e": "jest --config ./test/jest-e2e.json"
+    "format": "prettier --write .",
+    "test": "node --test"
   }
 }
 ```
 
-Adapt the scripts to the actual testing and linting configuration you choose.
+The exact ESLint configuration depends on the version and configuration format you install.
 
-## 11. Deliverables
+## 7. Environment Configuration
+
+Create `.env.example`:
+
+```env
+NODE_ENV=development
+PORT=3000
+
+DATABASE_URL=postgresql://app:app_password@localhost:5432/commerce
+
+REDIS_URL=redis://localhost:6379
+```
+
+Create a local `.env` using these development values.
+
+Add `.env` to `.gitignore`.
+
+### Validate environment variables
+
+Create `src/config/env.ts`:
+
+```typescript
+import "dotenv/config";
+import { z } from "zod";
+
+const envSchema = z.object({
+  NODE_ENV: z
+    .enum(["development", "production", "test"])
+    .default("development"),
+
+  PORT: z.coerce.number().int().positive().default(3000),
+
+  DATABASE_URL: z.string().min(1),
+
+  REDIS_URL: z.string().min(1),
+});
+
+export const env = envSchema.parse(process.env);
+```
+
+Why validate configuration?
+
+- Detect missing values during startup.
+- Avoid unexpected runtime failures.
+- Keep configuration rules in one place.
+- Make deployment configuration easier to troubleshoot.
+
+Never commit real production secrets.
+
+## 8. Create the Express Application
+
+Create `src/app.ts`:
+
+```typescript
+import express from "express";
+
+const app = express();
+
+app.use(express.json());
+
+app.get("/", (_req, res) => {
+  res.json({
+    message: "Commerce Backend API",
+  });
+});
+
+export default app;
+```
+
+Create `src/server.ts`:
+
+```typescript
+import app from "./app.js";
+import { env } from "./config/env.js";
+
+const server = app.listen(env.PORT, "0.0.0.0", () => {
+  console.log(`Server running on port ${env.PORT}`);
+});
+
+async function shutdown(signal: string) {
+  console.log(`${signal} received. Shutting down...`);
+
+  server.close(() => {
+    console.log("HTTP server closed");
+    process.exit(0);
+  });
+}
+
+process.on("SIGTERM", () => {
+  void shutdown("SIGTERM");
+});
+
+process.on("SIGINT", () => {
+  void shutdown("SIGINT");
+});
+```
+
+This is an initial lifecycle implementation. In later modules, we will extend shutdown to close PostgreSQL, Redis and background workers before exiting.
+
+## 9. Configure PostgreSQL with Docker Compose
+
+Create `docker-compose.yml`:
+
+```yaml
+services:
+  postgres:
+    image: postgres:17
+    container_name: commerce-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: app_password
+      POSTGRES_DB: commerce
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U app -d commerce"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7
+    container_name: commerce-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  postgres_data:
+  redis_data:
+```
+
+These are local development settings, not production credentials or production service configurations.
+
+Start services:
+
+```bash
+docker compose up -d
+```
+
+Verify:
+
+```bash
+docker compose ps
+
+docker compose logs postgres
+docker compose logs redis
+```
+
+Test PostgreSQL:
+
+```bash
+docker compose exec postgres \
+  psql -U app -d commerce
+```
+
+Test Redis:
+
+```bash
+docker compose exec redis redis-cli ping
+```
+
+Expected Redis response:
+
+```text
+PONG
+```
+
+## 10. Initialize Prisma
+
+Initialize Prisma:
+
+```bash
+npx prisma init
+```
+
+Configure Prisma using the version-specific generated project setup.
+
+The database connection should use the `DATABASE_URL` environment variable.
+
+We will define the actual application models and create migrations in the next database-focused lesson.
+
+Important:
+
+- Prisma schema describes the database model.
+- Prisma migrations track database schema changes.
+- Prisma Client provides typed database operations.
+- Do not use `db push` as a replacement for a proper migration workflow in production.
+
+## 11. Connect Redis
+
+Create `src/redis/redis.ts`:
+
+```typescript
+import { createClient } from "redis";
+import { env } from "../config/env.js";
+
+export const redisClient = createClient({
+  url: env.REDIS_URL,
+});
+
+redisClient.on("error", (error) => {
+  console.error("Redis connection error:", error);
+});
+```
+
+For now, establish the connection from the application startup lifecycle:
+
+```typescript
+import { redisClient } from "./redis/redis.js";
+
+await redisClient.connect();
+```
+
+Do not leave this as an unhandled connection attempt. In the next implementation step, centralize startup and shutdown so the application can handle Redis connection failures and close connections correctly.
+
+## 12. Add a Basic Health Endpoint
+
+Add to `src/app.ts`:
+
+```typescript
+app.get("/health", (_req, res) => {
+  res.status(200).json({
+    status: "ok",
+    timestamp: new Date().toISOString(),
+  });
+});
+```
+
+Test:
+
+```bash
+curl http://localhost:3000/health
+```
+
+Expected response:
+
+```json
+{
+  "status": "ok",
+  "timestamp": "..."
+}
+```
+
+This first endpoint checks whether the HTTP application is responding. It does not yet prove that PostgreSQL and Redis are healthy.
+
+We will implement dependency-aware readiness checks after database and Redis lifecycle integration.
+
+## 13. Add Git Configuration
+
+Create `.gitignore`:
+
+```gitignore
+node_modules/
+dist/
+
+.env
+.env.*
+
+!.env.example
+
+coverage/
+*.log
+
+.DS_Store
+```
+
+Initialize Git:
+
+```bash
+git init
+
+git add .
+git commit -m "chore: initialize commerce backend project"
+```
+
+Push the project to the GitHub repository.
+
+## 14. Testing the Initial Foundation
+
+Verify the following:
+
+### Application
+
+- Application starts successfully.
+- Root endpoint responds.
+- Health endpoint responds.
+- Invalid environment configuration prevents startup.
+
+### PostgreSQL
+
+- Container starts.
+- Database accepts connections.
+- Persistent volume is created.
+
+### Redis
+
+- Redis container starts.
+- `PING` returns `PONG`.
+- Application can establish a connection.
+
+### Project
+
+- TypeScript build works.
+- Environment files are ignored by Git.
+- README includes local setup instructions.
+
+## 15. Deliverables
 
 - [ ] GitHub repository created.
-- [ ] NestJS TypeScript project initialized.
-- [ ] Project folder structure prepared.
+- [ ] Node.js + TypeScript initialized.
+- [ ] Express application created.
+- [ ] Project structure established.
+- [ ] Environment validation added.
 - [ ] Docker Compose configured.
-- [ ] PostgreSQL connection verified.
-- [ ] Redis connection verified.
-- [ ] Health endpoint implemented.
-- [ ] Environment validation implemented.
-- [ ] Root README created.
-- [ ] Initial commit pushed to GitHub.
+- [ ] PostgreSQL running locally.
+- [ ] Redis running locally.
+- [ ] Prisma initialized.
+- [ ] Basic health endpoint working.
+- [ ] Git configuration completed.
+- [ ] Initial README prepared.
+- [ ] Initial commit pushed.
 
-## 12. Reflection
+## 16. Reflection
 
 **What did I implement independently?**
 
@@ -454,14 +562,25 @@ Adapt the scripts to the actual testing and linting configuration you choose.
 
 **What errors did I encounter?**
 
-**Can I explain the architecture and responsibilities of each component?**
+**Can I explain the application startup flow?**
 
-**Confidence:** \_\_/5
+**Can I explain the difference between app.ts and server.ts?**
+
+**Confidence:** __/5
 
 ---
 
 ## Next Module
 
-**Day 52 — Backend Foundation: NestJS Application Structure, Configuration and Database Integration**
+**Day 52 — Backend Foundation: Application Architecture, Database Integration & Error Handling**
 
-We will establish the application foundation properly, including configuration, dependency injection, database integration, module boundaries and error handling.
+We will implement:
+
+- Clean Express application structure.
+- PostgreSQL and Prisma integration.
+- Database connection lifecycle.
+- Repository and service separation.
+- Centralized error handling.
+- Request validation.
+- Graceful shutdown.
+- Proper readiness and liveness checks.
