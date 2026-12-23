@@ -1,26 +1,34 @@
 import app from "./app.js";
 import { env } from "./config/env.js";
-import { redisClient } from "./redis/redis.js";
 
-// await redisClient.connect();s
+import { connectDatabase, disconnectDatabase } from "./database/prisma.js";
 
-const server = app.listen(env.PORT, () => {
-  console.log(`Server running on port ${env.PORT}`);
-});
+import { connectRedis, disconnectRedis } from "./redis/redis.js";
 
-async function shutdown(signal: string) {
-  console.log(`${signal} received. Shutting down...`);
+async function bootstrap() {
+  await connectDatabase();
+  await connectRedis();
 
-  server.close(() => {
-    console.log("HTTP server closed");
-    process.exit(0);
-  });
+  const server = app.listen(env.PORT, "0.0.0.0");
+
+  async function shutdown() {
+    server.close(async () => {
+      try {
+        await disconnectRedis();
+        await disconnectDatabase();
+        process.exit(0);
+      } catch (error) {
+        console.error("Shutdown failed:", error);
+        process.exit(1);
+      }
+    });
+  }
+
+  process.once("SIGTERM", () => void shutdown());
+  process.once("SIGINT", () => void shutdown());
 }
 
-process.on("SIGTERM", () => {
-  void shutdown("SIGTERM");
-});
-
-process.on("SIGINT", () => {
-  void shutdown("SIGINT");
+bootstrap().catch((error) => {
+  console.error("Application startup failed:", error);
+  process.exit(1);
 });
