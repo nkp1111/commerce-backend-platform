@@ -1,6 +1,6 @@
 services:
   postgres:
-    image: postgres:17
+    image: postgres:17-alpine
     container_name: commerce-postgres
     restart: unless-stopped
     environment:
@@ -15,12 +15,13 @@ services:
       test: ["CMD-SHELL", "pg_isready -U app -d commerce"]
       interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 10
 
   redis:
-    image: redis:7
+    image: redis:7-alpine
     container_name: commerce-redis
     restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
     ports:
       - "6379:6379"
     volumes:
@@ -29,8 +30,98 @@ services:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 10
+
+  localstack:
+    image: localstack/localstack:3.8
+    container_name: commerce-localstack
+    restart: unless-stopped
+    environment:
+      SERVICES: s3,sqs
+      DEFAULT_REGION: us-east-1
+      PERSISTENCE: 1
+    ports:
+      - "4566:4566"
+    volumes:
+      - localstack_data:/var/lib/localstack
+      - ./docker/localstack-init/init-aws.sh:/etc/localstack/init/ready.d/init-aws.sh:ro
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:4566/_localstack/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: commerce-api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      localstack:
+        condition: service_healthy
+    environment:
+      NODE_ENV: development
+      PORT: 3000
+      LOG_LEVEL: info
+      DATABASE_URL: postgresql://app:app_password@postgres:5432/commerce
+      REDIS_URL: redis://redis:6379
+      JWT_ACCESS_SECRET: local-compose-jwt-secret-change-in-production-32bytes
+      PAYMENT_WEBHOOK_SECRET: local-compose-webhook-secret-change-in-prod
+      COOKIE_SECRET: local-compose-cookie-secret-change-in-prod
+      AWS_REGION: us-east-1
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      AWS_ENDPOINT_URL: http://localstack:4566
+      S3_BUCKET_NAME: commerce-uploads-dev
+      S3_FORCE_PATH_STYLE: "true"
+      SQS_ORDER_EVENTS_QUEUE_URL: http://localstack:4566/000000000000/commerce-order-events
+      SQS_ORDER_EVENTS_DLQ_URL: http://localstack:4566/000000000000/commerce-order-events-dlq
+    ports:
+      - "3000:3000"
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:3000/health/ready').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))\""]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: commerce-worker
+    restart: unless-stopped
+    command: ["node", "dist/workers/index.js"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      localstack:
+        condition: service_healthy
+    environment:
+      NODE_ENV: development
+      LOG_LEVEL: info
+      DATABASE_URL: postgresql://app:app_password@postgres:5432/commerce
+      REDIS_URL: redis://redis:6379
+      JWT_ACCESS_SECRET: local-compose-jwt-secret-change-in-production-32bytes
+      PAYMENT_WEBHOOK_SECRET: local-compose-webhook-secret-change-in-prod
+      AWS_REGION: us-east-1
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      AWS_ENDPOINT_URL: http://localstack:4566
+      S3_BUCKET_NAME: commerce-uploads-dev
+      S3_FORCE_PATH_STYLE: "true"
+      SQS_ORDER_EVENTS_QUEUE_URL: http://localstack:4566/000000000000/commerce-order-events
+      SQS_ORDER_EVENTS_DLQ_URL: http://localstack:4566/000000000000/commerce-order-events-dlq
+    healthcheck:
+      disable: true
 
 volumes:
   postgres_data:
   redis_data:
+  localstack_data:

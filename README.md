@@ -1,586 +1,175 @@
-# Day 51 — Capstone Project Setup: Node.js, TypeScript & Express
+# Commerce Backend Platform
 
-## 1. Project Overview
+A production-minded, modular e-commerce backend built with **Node.js**, **TypeScript**, **Express 5**, **Prisma 7**, **PostgreSQL**, **Redis**, **AWS S3**, **AWS SQS**, **Docker**, **Terraform**, and **GitHub Actions**.
 
-### Project: Commerce Backend Platform
+## Features
 
-Build a production-oriented backend for a small e-commerce platform.
+- **Authentication & Authorization**: Argon2id password hashing, short-lived JWT access tokens (HS256, issuer/audience/expiry validation), opaque SHA-256-hashed refresh tokens with atomic rotation, token-family tracking and reuse detection, optional HttpOnly cookies + double-submit CSRF protection, Customer/Admin RBAC, and resource ownership enforcement.
+- **Users**: Self-service profile, password change (revokes all active sessions), deactivation, and Admin user listing with filtering, search, sorting, and pagination.
+- **Catalog (Categories & Products)**: Full CRUD, soft deletion for products, safe category deletion with optional product reassignment, search/filter/sort/pagination, and Redis cache-aside with version-based list invalidation, negative caching, and stampede protection.
+- **Shopping Cart**: Authenticated persistent cart, stock validation, and authoritative PostgreSQL pricing (client prices are never trusted).
+- **Orders & Idempotency**: Transactional order creation from cart, atomic conditional stock decrements preventing overselling under concurrent requests, price/name snapshots, strict state machine validation, stock restoration on cancel, and durable PostgreSQL-backed `Idempotency-Key` enforcement (Redis assists as a fast lock).
+- **Payments**: Provider-agnostic payment interface with a development HMAC-SHA256-signed mock provider, idempotent webhook handling via `processed_messages`, and atomic order/payment state transitions.
+- **File Uploads (AWS S3)**: Private bucket design, presigned upload/download URLs, MIME/size validation, safe object keys, ownership checks, orphan cleanup, and LocalStack compatibility.
+- **Event-Driven Workers (AWS SQS)**: Transactional outbox table written atomically inside domain transactions, outbox relay worker with exponential backoff, SQS notification consumer with idempotent `processed_messages`, DLQ redrive policy, and console dev email adapter.
+- **Observability**: Pino structured JSON logs with secret redaction, request correlation IDs (`X-Request-Id`), in-process latency (p50/p95/p99)/cache/queue/order metrics at `/metrics`, and `/health/live` + `/health/ready` probes.
+- **Infrastructure & CI/CD**: Multi-stage non-root Dockerfile, Docker Compose with Postgres 17 + Redis 7 + LocalStack, modular Terraform (VPC, RDS, ElastiCache, S3, SQS+DLQ, ECR, ECS Fargate, ALB, CloudWatch, Secrets Manager) for `dev`/`prod`, and GitHub Actions CI + OIDC ECS deployment.
 
-The application will support:
+## Technology Stack
 
-- User registration and authentication.
-- User profile management.
-- Product management.
-- Order creation and order history.
-- File uploads.
-- Asynchronous order processing.
-- Caching and rate limiting.
-- Deployment to AWS.
+| Layer | Technology |
+| --- | --- |
+| Runtime | Node.js 22+ (ESM, `"type": "module"`) |
+| Language | TypeScript 6.x (strict, `NodeNext`) |
+| HTTP Framework | Express 5.3 |
+| ORM & Database | Prisma 7.10 (`@prisma/adapter-pg`) + PostgreSQL 17 |
+| Cache & Rate Limit | Redis 7 (`redis` v6) |
+| Validation | Zod 4 |
+| Auth & Crypto | Argon2id (`argon2`) + JWT (`jsonwebtoken`) + Node `crypto` |
+| Logging | Pino 10 (`pino-pretty` in development) |
+| AWS SDK v3 | `@aws-sdk/client-s3`, `@aws-sdk/s3-request-presigner`, `@aws-sdk/client-sqs` |
+| API Docs | OpenAPI 3.1 + Swagger UI (`/api/docs`) |
+| Testing | Node.js built-in test runner (`node --test`) + Supertest |
+| Containers & IaC | Docker, Docker Compose, Terraform (`>= 1.10`, S3 `use_lockfile`) |
+| CI/CD | GitHub Actions with AWS OIDC |
 
-The objective is to integrate the backend engineering concepts covered throughout the roadmap.
-
-## 2. Technology Stack
-
-| Area                | Technology          | Responsibility              |
-| ------------------- | ------------------- | --------------------------- |
-| Runtime             | Node.js             | Backend execution           |
-| Language            | TypeScript          | Type safety                 |
-| Framework           | Express.js          | HTTP API                    |
-| Database            | PostgreSQL          | Persistent data             |
-| Database access     | Prisma              | Queries and migrations      |
-| Cache               | Redis               | Caching and rate limiting   |
-| Validation          | Zod                 | Request validation          |
-| Testing             | Node.js test runner | Automated tests             |
-| HTTP testing        | Supertest           | API testing                 |
-| Containers          | Docker              | Application packaging       |
-| Local orchestration | Docker Compose      | Local dependencies          |
-| File storage        | AWS S3              | File storage                |
-| Messaging           | AWS SQS             | Asynchronous processing     |
-| Compute             | AWS ECS Fargate     | Application deployment      |
-| Infrastructure      | Terraform           | Infrastructure provisioning |
-| CI/CD               | GitHub Actions      | Automated deployment        |
-| Monitoring          | CloudWatch          | Logs and metrics            |
-
-## 3. High-Level Architecture
+## Project Structure
 
 ```text
-                     Client
-                       |
-                       v
-                  Express API
-                       |
-          +------------+------------+
-          |            |            |
-          v            v            v
-      PostgreSQL     Redis          S3
-      (Database)    (Cache)       (Files)
-          |
-          v
-        Orders
-          |
-          v
-         SQS
-          |
-          v
-   Background Worker
-          |
-          v
-    Order Processing
-
-Infrastructure:
-Terraform + AWS
-
-CI/CD:
-GitHub Actions
-
-Monitoring:
-CloudWatch
-```
-
-This is the intended architecture. We will implement it incrementally.
-
-## 4. Project Structure
-
-Start with this structure:
-
-```text
-commerce-backend/
-│
+commerce-backend-platform/
 ├── src/
-│   ├── app.ts
-│   ├── server.ts
-│   │
-│   ├── config/
-│   │   ├── env.ts
-│   │   └── index.ts
-│   │
-│   ├── database/
-│   │   └── prisma.ts
-│   │
-│   ├── redis/
-│   │   └── redis.ts
-│   │
-│   ├── middleware/
-│   │
+│   ├── app.ts                      # Express app wiring & middleware pipeline
+│   ├── server.ts                   # HTTP bootstrap & graceful shutdown
+│   ├── config/                     # Env validation, Pino logger, metrics, OpenAPI spec
+│   ├── database/                   # pg Pool, Prisma 7 adapter, connect/disconnect
+│   ├── redis/                      # Redis client, cache-aside, locks, Pub/Sub
+│   ├── middleware/                 # Auth, RBAC, CSRF, rate limit, validation, errors
+│   ├── common/                     # AppError, integer money utils, idempotency, response helpers
+│   ├── health/                     # /health/live, /health/ready, /metrics
+│   ├── routes/                     # /api/v1 router aggregator
 │   ├── modules/
 │   │   ├── auth/
 │   │   ├── users/
+│   │   ├── categories/
 │   │   ├── products/
+│   │   ├── carts/
 │   │   ├── orders/
+│   │   ├── payments/
 │   │   ├── files/
 │   │   └── notifications/
-│   │
-│   ├── common/
-│   │   ├── errors/
-│   │   ├── utils/
-│   │   └── types/
-│   │
-│   └── health/
-│       ├── health.controller.ts
-│       └── health.service.ts
-│
+│   ├── workers/                    # SQS client, outbox relay, notification consumer
+│   └── types/                      # Express Request augmentation
 ├── prisma/
-│   └── schema.prisma
-│
+│   ├── schema.prisma
+│   ├── seed.ts
+│   └── migrations/
 ├── tests/
 │   ├── unit/
-│   └── integration/
-│
-├── docker/
-│
-├── infrastructure/
-│   └── terraform/
-│
-├── .github/
-│   └── workflows/
-│
-├── docker-compose.yml
+│   ├── integration/
+│   └── helpers/
+├── docker/localstack-init/
+├── infrastructure/terraform/
+│   ├── modules/{network,data,ecs}/
+│   └── environments/{dev,prod}/
+├── .github/workflows/
+│   ├── ci.yml
+│   └── deploy.yml
+├── docs/
 ├── Dockerfile
-├── .dockerignore
-├── .env.example
-├── .gitignore
-├── package.json
-├── tsconfig.json
-└── README.md
+├── docker-compose.yml
+└── .env.example
 ```
 
-Do not create empty files just to fill the structure. Create the initial directories and add files as functionality is implemented.
+## Quick Start (Local Development)
 
-## 5. Initialize the Project
+### 1. Prerequisites
+- Node.js 22+
+- Docker Desktop (for PostgreSQL, Redis, and LocalStack)
 
-Create the project:
+### 2. Configure Environment
+```bash
+cp .env.example .env
+# Update JWT_ACCESS_SECRET, PAYMENT_WEBHOOK_SECRET, and COOKIE_SECRET with strong random strings
+```
+
+### 3. Install Dependencies & Generate Prisma Client
+```bash
+npm install
+npm run prisma:generate
+```
+
+### 4. Start Backing Services
+```bash
+docker compose up -d postgres redis localstack
+```
+
+### 5. Run Migrations & Seed
+```bash
+npm run prisma:migrate
+npm run prisma:seed
+```
+Default seeded accounts (override via `SEED_ADMIN_PASSWORD` / `SEED_CUSTOMER_PASSWORD`):
+- Admin: `admin@commerce.local` / `AdminPass123456!`
+- Customer: `alice@commerce.local` / `CustomerPass123456!`
+
+### 6. Run API & Worker
+```bash
+npm run dev          # API on http://localhost:3000 (Swagger at /api/docs)
+npm run dev:worker   # Outbox relay & SQS notification consumer
+```
+
+### 7. Full Stack via Docker Compose
+```bash
+docker compose up --build -d
+docker compose exec api npx prisma migrate deploy
+docker compose exec api node --import tsx prisma/seed.ts
+docker compose logs -f api worker
+```
+Stop & clean up:
+```bash
+docker compose down -v
+```
+
+## Testing
 
 ```bash
-mkdir commerce-backend
-cd commerce-backend
-
-npm init -y
+npm run typecheck          # TypeScript compiler check
+npm run lint               # ESLint
+npm run format:check       # Prettier check
+npm run test:unit          # Unit tests (no DB/Redis required)
+npm run test:integration   # Integration tests (requires PostgreSQL + Redis)
+npm run test:all           # Both suites
 ```
 
-Install application dependencies:
-
-```bash
-npm install express dotenv zod
-npm install @prisma/client
-npm install redis
-```
-
-Install development dependencies:
-
-```bash
-npm install -D typescript tsx
-npm install -D @types/node @types/express
-npm install -D prisma
-npm install -D eslint prettier
-npm install -D supertest @types/supertest
-```
-
-Initialize TypeScript:
-
-```bash
-npx tsc --init
-```
-
-Configure a strict TypeScript setup. Important options include:
-
-```json
-{
-  "compilerOptions": {
-    "target": "ES2022",
-    "module": "NodeNext",
-    "moduleResolution": "NodeNext",
-    "rootDir": "./src",
-    "outDir": "./dist",
-    "strict": true,
-    "esModuleInterop": true,
-    "skipLibCheck": true,
-    "forceConsistentCasingInFileNames": true
-  },
-  "include": ["src/**/*.ts"]
-}
-```
-
-Use consistent Node.js module conventions throughout the project. With NodeNext, make sure relative imports follow the emitted JavaScript module conventions.
-
-## 6. Configure Package Scripts
-
-Add scripts similar to:
-
-```json
-{
-  "scripts": {
-    "dev": "tsx watch src/server.ts",
-    "build": "tsc",
-    "start": "node dist/server.js",
-    "lint": "eslint .",
-    "format": "prettier --write .",
-    "test": "node --test"
-  }
-}
-```
-
-The exact ESLint configuration depends on the version and configuration format you install.
-
-## 7. Environment Configuration
-
-Create `.env.example`:
-
-```env
-NODE_ENV=development
-PORT=3000
-
-DATABASE_URL=postgresql://app:app_password@localhost:5432/commerce
-
-REDIS_URL=redis://localhost:6379
-```
-
-Create a local `.env` using these development values.
-
-Add `.env` to `.gitignore`.
-
-### Validate environment variables
-
-Create `src/config/env.ts`:
-
-```typescript
-import "dotenv/config";
-import { z } from "zod";
-
-const envSchema = z.object({
-  NODE_ENV: z
-    .enum(["development", "production", "test"])
-    .default("development"),
-
-  PORT: z.coerce.number().int().positive().default(3000),
-
-  DATABASE_URL: z.string().min(1),
-
-  REDIS_URL: z.string().min(1),
-});
-
-export const env = envSchema.parse(process.env);
-```
-
-Why validate configuration?
-
-- Detect missing values during startup.
-- Avoid unexpected runtime failures.
-- Keep configuration rules in one place.
-- Make deployment configuration easier to troubleshoot.
-
-Never commit real production secrets.
-
-## 8. Create the Express Application
-
-Create `src/app.ts`:
-
-```typescript
-import express from "express";
-
-const app = express();
-
-app.use(express.json());
-
-app.get("/", (_req, res) => {
-  res.json({
-    message: "Commerce Backend API",
-  });
-});
-
-export default app;
-```
-
-Create `src/server.ts`:
-
-```typescript
-import app from "./app.js";
-import { env } from "./config/env.js";
-
-const server = app.listen(env.PORT, "0.0.0.0", () => {
-  console.log(`Server running on port ${env.PORT}`);
-});
-
-async function shutdown(signal: string) {
-  console.log(`${signal} received. Shutting down...`);
-
-  server.close(() => {
-    console.log("HTTP server closed");
-    process.exit(0);
-  });
-}
-
-process.on("SIGTERM", () => {
-  void shutdown("SIGTERM");
-});
-
-process.on("SIGINT", () => {
-  void shutdown("SIGINT");
-});
-```
-
-This is an initial lifecycle implementation. In later modules, we will extend shutdown to close PostgreSQL, Redis and background workers before exiting.
-
-## 9. Configure PostgreSQL with Docker Compose
-
-Create `docker-compose.yml`:
-
-```yaml
-services:
-  postgres:
-    image: postgres:17
-    container_name: commerce-postgres
-    restart: unless-stopped
-    environment:
-      POSTGRES_USER: app
-      POSTGRES_PASSWORD: app_password
-      POSTGRES_DB: commerce
-    ports:
-      - "5432:5432"
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U app -d commerce"]
-      interval: 5s
-      timeout: 5s
-      retries: 5
-
-  redis:
-    image: redis:7
-    container_name: commerce-redis
-    restart: unless-stopped
-    ports:
-      - "6379:6379"
-    volumes:
-      - redis_data:/data
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 5s
-      timeout: 5s
-      retries: 5
-
-volumes:
-  postgres_data:
-  redis_data:
-```
-
-These are local development settings, not production credentials or production service configurations.
-
-Start services:
-
-```bash
-docker compose up -d
-```
-
-Verify:
-
-```bash
-docker compose ps
-
-docker compose logs postgres
-docker compose logs redis
-```
-
-Test PostgreSQL:
-
-```bash
-docker compose exec postgres \
-  psql -U app -d commerce
-```
-
-Test Redis:
-
-```bash
-docker compose exec redis redis-cli ping
-```
-
-Expected Redis response:
-
-```text
-PONG
-```
-
-## 10. Initialize Prisma
-
-Initialize Prisma:
-
-```bash
-npx prisma init
-```
-
-Configure Prisma using the version-specific generated project setup.
-
-The database connection should use the `DATABASE_URL` environment variable.
-
-We will define the actual application models and create migrations in the next database-focused lesson.
-
-Important:
-
-- Prisma schema describes the database model.
-- Prisma migrations track database schema changes.
-- Prisma Client provides typed database operations.
-- Do not use `db push` as a replacement for a proper migration workflow in production.
-
-## 11. Connect Redis
-
-Create `src/redis/redis.ts`:
-
-```typescript
-import { createClient } from "redis";
-import { env } from "../config/env.js";
-
-export const redisClient = createClient({
-  url: env.REDIS_URL,
-});
-
-redisClient.on("error", (error) => {
-  console.error("Redis connection error:", error);
-});
-```
-
-For now, establish the connection from the application startup lifecycle:
-
-```typescript
-import { redisClient } from "./redis/redis.js";
-
-await redisClient.connect();
-```
-
-Do not leave this as an unhandled connection attempt. In the next implementation step, centralize startup and shutdown so the application can handle Redis connection failures and close connections correctly.
-
-## 12. Add a Basic Health Endpoint
-
-Add to `src/app.ts`:
-
-```typescript
-app.get("/health", (_req, res) => {
-  res.status(200).json({
-    status: "ok",
-    timestamp: new Date().toISOString(),
-  });
-});
-```
-
-Test:
-
-```bash
-curl http://localhost:3000/health
-```
-
-Expected response:
-
-```json
-{
-  "status": "ok",
-  "timestamp": "..."
-}
-```
-
-This first endpoint checks whether the HTTP application is responding. It does not yet prove that PostgreSQL and Redis are healthy.
-
-We will implement dependency-aware readiness checks after database and Redis lifecycle integration.
-
-## 13. Add Git Configuration
-
-Create `.gitignore`:
-
-```gitignore
-node_modules/
-dist/
-
-.env
-.env.*
-
-!.env.example
-
-coverage/
-*.log
-
-.DS_Store
-```
-
-Initialize Git:
-
-```bash
-git init
-
-git add .
-git commit -m "chore: initialize commerce backend project"
-```
-
-Push the project to the GitHub repository.
-
-## 14. Testing the Initial Foundation
-
-Verify the following:
-
-### Application
-
-- Application starts successfully.
-- Root endpoint responds.
-- Health endpoint responds.
-- Invalid environment configuration prevents startup.
-
-### PostgreSQL
-
-- Container starts.
-- Database accepts connections.
-- Persistent volume is created.
-
-### Redis
-
-- Redis container starts.
-- `PING` returns `PONG`.
-- Application can establish a connection.
-
-### Project
-
-- TypeScript build works.
-- Environment files are ignored by Git.
-- README includes local setup instructions.
-
-## 15. Deliverables
-
-- [ ] GitHub repository created.
-- [ ] Node.js + TypeScript initialized.
-- [ ] Express application created.
-- [ ] Project structure established.
-- [ ] Environment validation added.
-- [ ] Docker Compose configured.
-- [ ] PostgreSQL running locally.
-- [ ] Redis running locally.
-- [ ] Prisma initialized.
-- [ ] Basic health endpoint working.
-- [ ] Git configuration completed.
-- [ ] Initial README prepared.
-- [ ] Initial commit pushed.
-
-## 16. Reflection
-
-**What did I implement independently?**
-
-**What required documentation or assistance?**
-
-**What errors did I encounter?**
-
-**Can I explain the application startup flow?**
-
-**Can I explain the difference between app.ts and server.ts?**
-
-**Confidence:** __/5
-
----
-
-## Next Module
-
-**Day 52 — Backend Foundation: Application Architecture, Database Integration & Error Handling**
-
-We will implement:
-
-- Clean Express application structure.
-- PostgreSQL and Prisma integration.
-- Database connection lifecycle.
-- Repository and service separation.
-- Centralized error handling.
-- Request validation.
-- Graceful shutdown.
-- Proper readiness and liveness checks.
+## Documentation
+
+- [Architecture](docs/ARCHITECTURE.md)
+- [Database Design](docs/DATABASE.md)
+- [API Reference](docs/API.md)
+- [Security Checklist](docs/SECURITY.md)
+- [AWS Deployment & Terraform](docs/DEPLOYMENT.md)
+- [Testing Guide](docs/TESTING.md)
+- [Architecture Decision Records](docs/DECISIONS.md)
+
+## Security Checklist
+
+- [x] Helmet security headers & strict CORS allowlist
+- [x] Zod validation for body, query, and path parameters
+- [x] Argon2id password hashing with timing-equalized login failure path
+- [x] JWT issuer, audience, expiry, and HS256 algorithm enforcement
+- [x] Refresh token SHA-256 hashing, rotation, and family reuse revocation
+- [x] HttpOnly/Secure/SameSite cookies + optional double-submit CSRF protection
+- [x] Redis-backed atomic rate limiting (login fails closed; general API fails open)
+- [x] Parameterized Prisma operations (no raw string-interpolated SQL)
+- [x] Integer minor-unit monetary arithmetic (never float math)
+- [x] Private S3 bucket, presigned URLs, MIME/size validation, safe object keys
+- [x] HMAC-SHA256 webhook verification with `timingSafeEqual`
+- [x] Pino redaction of tokens, passwords, cookies, and card fields
+- [x] Request body size limits & sanitized production error responses
+- [x] Non-root container user & least-privilege IAM task roles
+- [x] Private RDS & ElastiCache networking (no public access)
+- [x] Secrets Manager integration & GitHub Actions OIDC (no static AWS keys)
+
+## AWS Deployment Status
+
+> **Note:** Terraform templates and GitHub Actions workflows are provided and ready for deployment, but **no real AWS resources have been provisioned** by this repository setup. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for cost estimates, bootstrap steps, apply, and destroy instructions.

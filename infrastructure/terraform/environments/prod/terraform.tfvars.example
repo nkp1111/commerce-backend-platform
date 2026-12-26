@@ -1,0 +1,5 @@
+project_name        = "commerce-backend"
+environment         = "prod"
+aws_region          = "us-east-1"
+availability_zones  = ["us-east-1a", "us-east-1b"]
+acm_certificate_arn = ""

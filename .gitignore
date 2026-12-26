@@ -3,7 +3,6 @@ dist/
 
 .env
 .env.*
-
 !.env.example
 
 coverage/
@@ -12,3 +11,11 @@ coverage/
 .DS_Store
 
 src/generated/
+
+# Terraform local state and cache
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+crash.log
