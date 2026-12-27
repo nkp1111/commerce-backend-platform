@@ -2,7 +2,7 @@ import { AppError } from "../../common/errors/app-error.js";
 import { REDIS_KEYS } from "../../common/constants/index.js";
 import { slugify } from "../../common/utils/strings.js";
 import { prisma } from "../../database/prisma-client.js";
-import { bumpCacheVersion } from "../../redis/redis.js";
+import { bumpCacheVersion, cacheDel } from "../../redis/redis.js";
 import { categoriesRepository } from "./categories.repository.js";
 import type {
   CreateCategoryInput,
@@ -81,7 +81,16 @@ export const categoriesService = {
     }
 
     const updated = await categoriesRepository.update(id, input);
-    await bumpCacheVersion(REDIS_KEYS.productVersionKey);
+    const affectedProducts = await prisma.product.findMany({
+      where: { categoryId: id, deletedAt: null },
+      select: { id: true },
+    });
+    await Promise.all([
+      bumpCacheVersion(REDIS_KEYS.productVersionKey),
+      ...affectedProducts.map((p) =>
+        cacheDel(`${REDIS_KEYS.productDetailPrefix}${p.id}`),
+      ),
+    ]);
     return updated;
   },
 
@@ -128,6 +137,11 @@ export const categoriesService = {
         );
       }
 
+      const affectedProducts = await prisma.product.findMany({
+        where: { categoryId: id, deletedAt: null },
+        select: { id: true },
+      });
+
       await prisma.$transaction(async (tx) => {
         await tx.product.updateMany({
           where: { categoryId: id },
@@ -136,7 +150,12 @@ export const categoriesService = {
         await tx.category.delete({ where: { id } });
       });
 
-      await bumpCacheVersion(REDIS_KEYS.productVersionKey);
+      await Promise.all([
+        bumpCacheVersion(REDIS_KEYS.productVersionKey),
+        ...affectedProducts.map((p) =>
+          cacheDel(`${REDIS_KEYS.productDetailPrefix}${p.id}`),
+        ),
+      ]);
       return {
         message: "Products reassigned and category deleted",
         reassignedProducts: productCount,

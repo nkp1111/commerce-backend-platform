@@ -5,6 +5,7 @@
 The platform follows a modular, layered monolith for the API paired with a decoupled asynchronous worker process communicating via PostgreSQL (transactional outbox) and AWS SQS.
 
 Each domain module isolates responsibilities into:
+
 - `*.routes.ts` — Express routing, auth/RBAC, rate limits, Zod validation wiring
 - `*.controller.ts` — HTTP request/response mapping only
 - `*.service.ts` — Business rules, transactions, caching, state machines
@@ -52,13 +53,13 @@ NotificationConsumerWorker (long polling, visibility timeout aware)
 
 ## Redis Graceful Degradation Policy
 
-| Operation | Behavior when Redis is unavailable | Rationale |
-| --- | --- | --- |
-| Product / Profile Cache | **Fail open** to PostgreSQL | Preserves availability; DB remains source of truth |
-| Global API Rate Limiter | **Fail open** | Avoids taking down all traffic during brief cache blips |
-| Login Rate Limiter | **Fail closed** (`503`) | Protects accounts against brute-force credential stuffing |
-| Idempotency Lock | **Fail open** to PostgreSQL unique constraint | DB `(userId, operation, key)` guarantees correctness |
-| Pub/Sub Events | **Fail open** (skip publish) | Best-effort notification; durable events use Outbox + SQS |
+| Operation               | Behavior when Redis is unavailable            | Rationale                                                 |
+| ----------------------- | --------------------------------------------- | --------------------------------------------------------- |
+| Product / Profile Cache | **Fail open** to PostgreSQL                   | Preserves availability; DB remains source of truth        |
+| Global API Rate Limiter | **Fail open**                                 | Avoids taking down all traffic during brief cache blips   |
+| Login Rate Limiter      | **Fail closed** (`503`)                       | Protects accounts against brute-force credential stuffing |
+| Idempotency Lock        | **Fail open** to PostgreSQL unique constraint | DB `(userId, operation, key)` guarantees correctness      |
+| Pub/Sub Events          | **Fail open** (skip publish)                  | Best-effort notification; durable events use Outbox + SQS |
 
 ## Observability & Distributed Tracing
 

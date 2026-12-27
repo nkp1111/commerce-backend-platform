@@ -2,7 +2,7 @@
   "name": "commerce-backend-platform",
   "version": "1.0.0",
   "description": "Build a production-oriented backend for a small e-commerce platform.",
-  "main": "index.js",
+  "main": "dist/server.js",
   "scripts": {
     "dev": "tsx watch src/server.ts",
     "dev:worker": "tsx watch src/workers/index.ts",

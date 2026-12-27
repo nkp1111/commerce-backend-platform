@@ -149,6 +149,10 @@ describe("Commerce Backend API — Integration Tests (PostgreSQL + Redis)", () =
       .post("/api/v1/auth/refresh")
       .send({ refreshToken: login.body.data.refreshToken });
     assert.equal(afterLogout.status, 401);
+
+    // Empty-body logout (Express 5 req.body === undefined) must succeed cleanly
+    const emptyLogout = await request(app).post("/api/v1/auth/logout");
+    assert.equal(emptyLogout.status, 200);
   });
 
   it("enforces role authorization and user self-service profile updates", async () => {
@@ -235,13 +239,19 @@ describe("Commerce Backend API — Integration Tests (PostgreSQL + Redis)", () =
     assert.equal(secondGet.status, 200);
     assert.equal(secondGet.body.data.price, "149.99");
 
-    // Reassign and delete category
+    // Reassign and delete category -> must invalidate cached product detail
     const delOk = await request(app)
       .delete(
         `/api/v1/categories/${cat1.body.data.id}?reassignToCategoryId=${cat2.body.data.id}`,
       )
       .set("Authorization", `Bearer ${adminToken}`);
     assert.equal(delOk.status, 200);
+
+    const afterReassign = await request(app).get(
+      `/api/v1/products/${productId}`,
+    );
+    assert.equal(afterReassign.status, 200);
+    assert.equal(afterReassign.body.data.category.id, cat2.body.data.id);
   });
 
   it("creates orders transactionally, enforces idempotency, prevents overselling under concurrency, and restores stock on cancel", async () => {
@@ -394,24 +404,24 @@ describe("Commerce Backend API — Integration Tests (PostgreSQL + Redis)", () =
       .send(webhookPayload);
     assert.equal(badSig.status, 401);
 
-    // Valid signed webhook
+    // Two concurrent identical signed webhooks -> both return 200, exactly one processes
     const signature = signMockWebhookPayload(webhookPayload);
-    const okHook = await request(app)
-      .post("/api/v1/payments/webhook")
-      .set("Content-Type", "application/json")
-      .set("X-Webhook-Signature", signature)
-      .send(webhookPayload);
-    assert.equal(okHook.status, 200);
-    assert.equal(okHook.body.data.duplicate, false);
-
-    // Duplicate delivery is safely ignored
-    const dupHook = await request(app)
-      .post("/api/v1/payments/webhook")
-      .set("Content-Type", "application/json")
-      .set("X-Webhook-Signature", signature)
-      .send(webhookPayload);
-    assert.equal(dupHook.status, 200);
-    assert.equal(dupHook.body.data.duplicate, true);
+    const [wh1, wh2] = await Promise.all([
+      request(app)
+        .post("/api/v1/payments/webhook")
+        .set("Content-Type", "application/json")
+        .set("X-Webhook-Signature", signature)
+        .send(webhookPayload),
+      request(app)
+        .post("/api/v1/payments/webhook")
+        .set("Content-Type", "application/json")
+        .set("X-Webhook-Signature", signature)
+        .send(webhookPayload),
+    ]);
+    assert.equal(wh1.status, 200);
+    assert.equal(wh2.status, 200);
+    const dupFlags = [wh1.body.data.duplicate, wh2.body.data.duplicate].sort();
+    assert.deepEqual(dupFlags, [false, true]);
 
     const confirmedOrder = await prisma.order.findUniqueOrThrow({
       where: { id: orderRes.body.data.id },
@@ -465,7 +475,17 @@ describe("Commerce Backend API — Integration Tests (PostgreSQL + Redis)", () =
       });
     assert.equal(fileRes.status, 201);
     assert.ok(fileRes.body.data.uploadUrl);
+    assert.equal(
+      fileRes.body.data.requiredHeaders["x-amz-server-side-encryption"],
+      "AES256",
+    );
     const fileId = fileRes.body.data.file.id as string;
+
+    // Cannot generate download URL before upload is confirmed
+    const earlyDownload = await request(app)
+      .get(`/api/v1/files/${fileId}/download-url`)
+      .set("Authorization", `Bearer ${owner.accessToken}`);
+    assert.equal(earlyDownload.status, 409);
 
     const denied = await request(app)
       .get(`/api/v1/files/${fileId}`)

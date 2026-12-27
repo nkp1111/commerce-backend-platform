@@ -87,7 +87,7 @@ const envSchema = z.object({
     .min(16)
     .default("dev-only-webhook-secret-change-in-production"),
 
-  EMAIL_PROVIDER: z.enum(["console", "ses"]).default("console"),
+  EMAIL_PROVIDER: z.enum(["console"]).default("console"),
   EMAIL_FROM: z.string().email().default("no-reply@commerce.local"),
 });
 
@@ -106,6 +106,14 @@ if (parsed.NODE_ENV === "production") {
   if (parsed.JWT_ACCESS_SECRET.length < 32) {
     throw new Error(
       "JWT_ACCESS_SECRET must be at least 32 characters in production",
+    );
+  }
+  if (
+    parsed.COOKIE_SECRET.startsWith("dev-only-") ||
+    parsed.COOKIE_SECRET.length < 32
+  ) {
+    throw new Error(
+      "COOKIE_SECRET must be explicitly set (min 32 chars) in production",
     );
   }
 }

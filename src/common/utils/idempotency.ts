@@ -72,7 +72,9 @@ export async function executeIdempotent<T>(params: {
 
     if (existing) {
       if (existing.expiresAt <= now) {
-        await prisma.idempotencyRecord.delete({ where: { id: existing.id } });
+        await prisma.idempotencyRecord.deleteMany({
+          where: { id: existing.id },
+        });
       } else if (existing.requestHash !== requestHash) {
         throw new AppError(
           "Idempotency key already used with a different request payload",
@@ -96,7 +98,9 @@ export async function executeIdempotent<T>(params: {
           "IDEMPOTENCY_IN_PROGRESS",
         );
       } else {
-        await prisma.idempotencyRecord.delete({ where: { id: existing.id } });
+        await prisma.idempotencyRecord.deleteMany({
+          where: { id: existing.id },
+        });
       }
     }
 

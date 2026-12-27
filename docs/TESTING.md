@@ -5,6 +5,7 @@ Tests use Node.js's built-in test runner (`node --test`) executed through `tsx`,
 ## Unit Tests (`tests/unit/`)
 
 Fast, isolated, zero external dependencies:
+
 - `money.test.ts` — Integer minor-unit math, decimal parsing, tax rounding
 - `auth.test.ts` — Argon2id hash/verify, JWT claims & tampering, opaque refresh tokens, Zod schemas
 - `orders.test.ts` — Order state machine transitions, idempotency header validation, ownership checks
@@ -18,6 +19,7 @@ npm run test:unit
 ## Integration Tests (`tests/integration/`)
 
 Require real PostgreSQL and Redis instances (configured via `TEST_DATABASE_URL` and `TEST_REDIS_URL`):
+
 - Health checks (`/health/live`, `/health/ready`, `/metrics`)
 - Auth registration, login, concurrent refresh rotation, reuse detection, logout-all
 - RBAC and owner-only resource checks

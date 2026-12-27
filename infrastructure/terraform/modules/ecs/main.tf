@@ -66,14 +66,19 @@ resource "aws_iam_role" "task" {
 
 data "aws_iam_policy_document" "task_permissions" {
   statement {
-    sid = "S3UploadsAccess"
+    sid = "S3UploadsObjectAccess"
     actions = [
       "s3:PutObject",
       "s3:GetObject",
       "s3:DeleteObject",
-      "s3:HeadObject",
     ]
     resources = ["${var.s3_bucket_arn}/*"]
+  }
+
+  statement {
+    sid       = "S3UploadsBucketList"
+    actions   = ["s3:ListBucket"]
+    resources = [var.s3_bucket_arn]
   }
 
   statement {
@@ -171,7 +176,7 @@ resource "aws_ecs_task_definition" "api" {
   container_definitions = jsonencode([
     {
       name      = "api"
-      image     = "${var.ecr_repository_url}:latest"
+      image     = "${var.ecr_repository_url}:${var.image_tag}"
       essential = true
       portMappings = [
         {
@@ -249,7 +254,7 @@ resource "aws_ecs_task_definition" "worker" {
   container_definitions = jsonencode([
     {
       name      = "worker"
-      image     = "${var.ecr_repository_url}:latest"
+      image     = "${var.ecr_repository_url}:${var.image_tag}"
       essential = true
       command   = ["node", "dist/workers/index.js"]
       environment = [
@@ -265,6 +270,7 @@ resource "aws_ecs_task_definition" "worker" {
         { name = "REDIS_URL", valueFrom = "${var.app_secrets_arn}:REDIS_URL::" },
         { name = "JWT_ACCESS_SECRET", valueFrom = "${var.app_secrets_arn}:JWT_ACCESS_SECRET::" },
         { name = "PAYMENT_WEBHOOK_SECRET", valueFrom = "${var.app_secrets_arn}:PAYMENT_WEBHOOK_SECRET::" },
+        { name = "COOKIE_SECRET", valueFrom = "${var.app_secrets_arn}:COOKIE_SECRET::" },
       ]
       logConfiguration = {
         logDriver = "awslogs"
@@ -338,7 +344,7 @@ resource "aws_cloudwatch_metric_alarm" "dlq_messages" {
   alarm_description   = "Triggers when failed order event messages arrive in DLQ"
 
   dimensions = {
-    QueueName = "${local.name_prefix}-order-events-dlq"
+    QueueName = var.sqs_order_events_dlq_name
   }
 }
 

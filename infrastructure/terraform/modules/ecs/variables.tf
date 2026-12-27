@@ -58,6 +58,16 @@ variable "sqs_order_events_dlq_arn" {
   type = string
 }
 
+variable "sqs_order_events_dlq_name" {
+  type = string
+}
+
+variable "image_tag" {
+  description = "Initial ECR image tag for task definition bootstrap (CI deploys immutable commit SHAs)"
+  type        = string
+  default     = "bootstrap"
+}
+
 variable "app_secrets_arn" {
   type = string
 }

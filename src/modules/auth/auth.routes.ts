@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { env } from "../../config/env.js";
+import { sha256Hex } from "../../common/utils/strings.js";
 import { authenticate } from "../../middleware/auth.middleware.js";
 import { validateBody } from "../../middleware/validate.middleware.js";
 import { createRateLimiter } from "../../middleware/rate-limit.middleware.js";
@@ -21,11 +22,11 @@ const loginRateLimiter = createRateLimiter({
   maxRequests: env.AUTH_RATE_LIMIT_MAX_REQUESTS,
   failureMode: "closed",
   keyGenerator: (req) => {
-    const email =
+    const emailHash =
       typeof req.body?.email === "string"
-        ? req.body.email.trim().toLowerCase()
+        ? sha256Hex(req.body.email.trim().toLowerCase()).slice(0, 16)
         : "no-email";
-    return `${req.ip || "unknown"}:${email}`;
+    return `${req.ip || "unknown"}:${emailHash}`;
   },
 });
 

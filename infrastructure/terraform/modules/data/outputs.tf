@@ -30,6 +30,10 @@ output "sqs_order_events_dlq_arn" {
   value = aws_sqs_queue.order_events_dlq.arn
 }
 
+output "sqs_order_events_dlq_name" {
+  value = aws_sqs_queue.order_events_dlq.name
+}
+
 output "rds_endpoint" {
   value = aws_db_instance.postgres.endpoint
 }

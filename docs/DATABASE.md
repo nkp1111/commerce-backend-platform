@@ -4,21 +4,21 @@ PostgreSQL 17 is the durable system of record, accessed via Prisma 7 with `@pris
 
 ## Tables & Relationships
 
-| Table | Purpose | Key Constraints / Indexes |
-| --- | --- | --- |
-| `users` | Accounts, Argon2id hashes, roles, soft deactivation | `UNIQUE(email)`, `INDEX(role, is_active)`, `INDEX(created_at)` |
-| `RefreshToken` | Hashed opaque refresh tokens with family tracking | `UNIQUE(tokenHash)`, `INDEX(user_id)`, `INDEX(familyId)`, `INDEX(expiresAt)`, `ON DELETE CASCADE` from `users` |
-| `categories` | Product taxonomy (optional hierarchy via `parent_id`) | `UNIQUE(slug)`, `ON DELETE RESTRICT` from products |
-| `products` | Catalog items with `Decimal(12,2)` price & soft delete | `UNIQUE(slug)`, `UNIQUE(sku)`, `CHECK(stock >= 0)`, `CHECK(price >= 0)` |
-| `carts` / `cart_items` | Per-user shopping cart | `UNIQUE(user_id)` on `carts`, `UNIQUE(cart_id, product_id)`, `CHECK(quantity > 0)` |
-| `orders` | Order headers & totals snapshot | `UNIQUE(order_number)`, `UNIQUE(user_id, idempotency_key)`, `INDEX(status, created_at)` |
-| `order_items` | Snapshotted `product_name`, `product_sku`, `unit_price`, `line_total` | `CHECK(quantity > 0)`, `ON DELETE CASCADE` from `orders`, `RESTRICT` from `products` |
-| `payments` | Provider-agnostic payment intents | `UNIQUE(provider_payment_id)`, `UNIQUE(user_id, idempotency_key)`, `CHECK(amount > 0)` |
-| `idempotency_records` | Durable idempotency ledger | `UNIQUE(user_id, operation, key)`, `INDEX(expires_at)` |
-| `outbox_events` | Transactional outbox for SQS relay | `INDEX(status, next_attempt_at)`, `INDEX(aggregate_type, aggregate_id)` |
-| `processed_messages` | Consumer idempotency ledger (SQS & webhooks) | `UNIQUE(message_id, consumer)` |
-| `files` | Private S3 object metadata (never file bytes) | `UNIQUE(object_key)`, `CHECK(size_bytes > 0)`, `INDEX(owner_id, status)` |
-| `notifications` | Durable email delivery audit log | `UNIQUE(event_id)`, `INDEX(user_id, created_at)` |
+| Table                  | Purpose                                                               | Key Constraints / Indexes                                                                                      |
+| ---------------------- | --------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `users`                | Accounts, Argon2id hashes, roles, soft deactivation                   | `UNIQUE(email)`, `INDEX(role, is_active)`, `INDEX(created_at)`                                                 |
+| `RefreshToken`         | Hashed opaque refresh tokens with family tracking                     | `UNIQUE(tokenHash)`, `INDEX(user_id)`, `INDEX(familyId)`, `INDEX(expiresAt)`, `ON DELETE CASCADE` from `users` |
+| `categories`           | Product taxonomy (optional hierarchy via `parent_id`)                 | `UNIQUE(slug)`, `ON DELETE RESTRICT` from products                                                             |
+| `products`             | Catalog items with `Decimal(12,2)` price & soft delete                | `UNIQUE(slug)`, `UNIQUE(sku)`, `CHECK(stock >= 0)`, `CHECK(price >= 0)`                                        |
+| `carts` / `cart_items` | Per-user shopping cart                                                | `UNIQUE(user_id)` on `carts`, `UNIQUE(cart_id, product_id)`, `CHECK(quantity > 0)`                             |
+| `orders`               | Order headers & totals snapshot                                       | `UNIQUE(order_number)`, `UNIQUE(user_id, idempotency_key)`, `INDEX(status, created_at)`                        |
+| `order_items`          | Snapshotted `product_name`, `product_sku`, `unit_price`, `line_total` | `CHECK(quantity > 0)`, `ON DELETE CASCADE` from `orders`, `RESTRICT` from `products`                           |
+| `payments`             | Provider-agnostic payment intents                                     | `UNIQUE(provider_payment_id)`, `UNIQUE(user_id, idempotency_key)`, `CHECK(amount > 0)`                         |
+| `idempotency_records`  | Durable idempotency ledger                                            | `UNIQUE(user_id, operation, key)`, `INDEX(expires_at)`                                                         |
+| `outbox_events`        | Transactional outbox for SQS relay                                    | `INDEX(status, next_attempt_at)`, `INDEX(aggregate_type, aggregate_id)`                                        |
+| `processed_messages`   | Consumer idempotency ledger (SQS & webhooks)                          | `UNIQUE(message_id, consumer)`                                                                                 |
+| `files`                | Private S3 object metadata (never file bytes)                         | `UNIQUE(object_key)`, `CHECK(size_bytes > 0)`, `INDEX(owner_id, status)`                                       |
+| `notifications`        | Durable email delivery audit log                                      | `UNIQUE(event_id)`, `INDEX(user_id, created_at)`                                                               |
 
 ## Deletion Strategy
 

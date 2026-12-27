@@ -17,21 +17,21 @@ A production-minded, modular e-commerce backend built with **Node.js**, **TypeSc
 
 ## Technology Stack
 
-| Layer | Technology |
-| --- | --- |
-| Runtime | Node.js 22+ (ESM, `"type": "module"`) |
-| Language | TypeScript 6.x (strict, `NodeNext`) |
-| HTTP Framework | Express 5.3 |
-| ORM & Database | Prisma 7.10 (`@prisma/adapter-pg`) + PostgreSQL 17 |
-| Cache & Rate Limit | Redis 7 (`redis` v6) |
-| Validation | Zod 4 |
-| Auth & Crypto | Argon2id (`argon2`) + JWT (`jsonwebtoken`) + Node `crypto` |
-| Logging | Pino 10 (`pino-pretty` in development) |
-| AWS SDK v3 | `@aws-sdk/client-s3`, `@aws-sdk/s3-request-presigner`, `@aws-sdk/client-sqs` |
-| API Docs | OpenAPI 3.1 + Swagger UI (`/api/docs`) |
-| Testing | Node.js built-in test runner (`node --test`) + Supertest |
-| Containers & IaC | Docker, Docker Compose, Terraform (`>= 1.10`, S3 `use_lockfile`) |
-| CI/CD | GitHub Actions with AWS OIDC |
+| Layer              | Technology                                                                   |
+| ------------------ | ---------------------------------------------------------------------------- |
+| Runtime            | Node.js 22+ (ESM, `"type": "module"`)                                        |
+| Language           | TypeScript 6.x (strict, `NodeNext`)                                          |
+| HTTP Framework     | Express 5.3                                                                  |
+| ORM & Database     | Prisma 7.10 (`@prisma/adapter-pg`) + PostgreSQL 17                           |
+| Cache & Rate Limit | Redis 7 (`redis` v6)                                                         |
+| Validation         | Zod 4                                                                        |
+| Auth & Crypto      | Argon2id (`argon2`) + JWT (`jsonwebtoken`) + Node `crypto`                   |
+| Logging            | Pino 10 (`pino-pretty` in development)                                       |
+| AWS SDK v3         | `@aws-sdk/client-s3`, `@aws-sdk/s3-request-presigner`, `@aws-sdk/client-sqs` |
+| API Docs           | OpenAPI 3.1 + Swagger UI (`/api/docs`)                                       |
+| Testing            | Node.js built-in test runner (`node --test`) + Supertest                     |
+| Containers & IaC   | Docker, Docker Compose, Terraform (`>= 1.10`, S3 `use_lockfile`)             |
+| CI/CD              | GitHub Actions with AWS OIDC                                                 |
 
 ## Project Structure
 
@@ -83,49 +83,61 @@ commerce-backend-platform/
 ## Quick Start (Local Development)
 
 ### 1. Prerequisites
+
 - Node.js 22+
 - Docker Desktop (for PostgreSQL, Redis, and LocalStack)
 
 ### 2. Configure Environment
+
 ```bash
 cp .env.example .env
 # Update JWT_ACCESS_SECRET, PAYMENT_WEBHOOK_SECRET, and COOKIE_SECRET with strong random strings
 ```
 
 ### 3. Install Dependencies & Generate Prisma Client
+
 ```bash
 npm install
 npm run prisma:generate
 ```
 
 ### 4. Start Backing Services
+
 ```bash
 docker compose up -d postgres redis localstack
 ```
 
 ### 5. Run Migrations & Seed
+
 ```bash
 npm run prisma:migrate
 npm run prisma:seed
 ```
+
 Default seeded accounts (override via `SEED_ADMIN_PASSWORD` / `SEED_CUSTOMER_PASSWORD`):
+
 - Admin: `admin@commerce.local` / `AdminPass123456!`
 - Customer: `alice@commerce.local` / `CustomerPass123456!`
 
 ### 6. Run API & Worker
+
 ```bash
 npm run dev          # API on http://localhost:3000 (Swagger at /api/docs)
 npm run dev:worker   # Outbox relay & SQS notification consumer
 ```
 
 ### 7. Full Stack via Docker Compose
+
 ```bash
+# Run migrations & seed from the host (the slim runtime image omits devDeps prisma/tsx)
 docker compose up --build -d
-docker compose exec api npx prisma migrate deploy
-docker compose exec api node --import tsx prisma/seed.ts
+npm run prisma:migrate
+npm run prisma:seed
 docker compose logs -f api worker
 ```
+
 Stop & clean up:
+
 ```bash
 docker compose down -v
 ```

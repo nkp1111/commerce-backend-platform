@@ -140,107 +140,113 @@ export const paymentsService = {
     const consumer = "payment-webhook";
 
     // Idempotent webhook processing backed by processed_messages unique constraint
-    return prisma.$transaction(async (tx) => {
-      const existing = await tx.processedMessage.findUnique({
-        where: { messageId_consumer: { messageId: event.eventId, consumer } },
-      });
-
-      if (existing) {
-        return { duplicate: true, eventId: event.eventId };
-      }
-
-      const payment = await tx.payment.findUnique({
-        where: { providerPaymentId: event.providerPaymentId },
-        include: { order: true },
-      });
-
-      if (!payment) {
-        throw new AppError("Payment not found for webhook", 404, "NOT_FOUND");
-      }
-
-      await tx.processedMessage.create({
-        data: {
-          messageId: event.eventId,
-          consumer,
-          eventType: event.eventType,
-        },
-      });
-
-      if (event.eventType === "payment.succeeded") {
-        await tx.payment.update({
-          where: { id: payment.id },
-          data: { status: "SUCCEEDED", failureReason: null },
+    try {
+      return await prisma.$transaction(async (tx) => {
+        const existing = await tx.processedMessage.findUnique({
+          where: { messageId_consumer: { messageId: event.eventId, consumer } },
         });
 
-        if (payment.order.status === "PENDING") {
-          await tx.order.update({
-            where: { id: payment.orderId },
+        if (existing) {
+          return { duplicate: true, eventId: event.eventId };
+        }
+
+        const payment = await tx.payment.findUnique({
+          where: { providerPaymentId: event.providerPaymentId },
+          include: { order: true },
+        });
+
+        if (!payment) {
+          throw new AppError("Payment not found for webhook", 404, "NOT_FOUND");
+        }
+
+        await tx.processedMessage.create({
+          data: {
+            messageId: event.eventId,
+            consumer,
+            eventType: event.eventType,
+          },
+        });
+
+        if (event.eventType === "payment.succeeded") {
+          await tx.payment.update({
+            where: { id: payment.id },
+            data: { status: "SUCCEEDED", failureReason: null },
+          });
+
+          // Conditional update avoids overwriting a concurrent cancellation
+          await tx.order.updateMany({
+            where: { id: payment.orderId, status: "PENDING" },
             data: { status: "CONFIRMED" },
           });
-        }
 
-        await tx.outboxEvent.create({
-          data: {
-            aggregateType: "Payment",
-            aggregateId: payment.id,
-            eventType: EVENT_TYPES.PAYMENT_SUCCEEDED,
-            payload: {
-              paymentId: payment.id,
-              orderId: payment.orderId,
-              orderNumber: payment.order.orderNumber,
-              userId: payment.userId,
-              amount: formatMoney(payment.amount),
-              currency: payment.currency,
+          await tx.outboxEvent.create({
+            data: {
+              aggregateType: "Payment",
+              aggregateId: payment.id,
+              eventType: EVENT_TYPES.PAYMENT_SUCCEEDED,
+              payload: {
+                paymentId: payment.id,
+                orderId: payment.orderId,
+                orderNumber: payment.order.orderNumber,
+                userId: payment.userId,
+                amount: formatMoney(payment.amount),
+                currency: payment.currency,
+              },
             },
-          },
-        });
-      } else if (event.eventType === "payment.failed") {
-        await tx.payment.update({
-          where: { id: payment.id },
-          data: {
-            status: "FAILED",
-            failureReason: event.failureReason ?? "Payment declined",
-          },
-        });
+          });
+        } else if (event.eventType === "payment.failed") {
+          await tx.payment.update({
+            where: { id: payment.id },
+            data: {
+              status: "FAILED",
+              failureReason: event.failureReason ?? "Payment declined",
+            },
+          });
 
-        if (payment.order.status === "PENDING") {
-          await tx.order.update({
-            where: { id: payment.orderId },
+          await tx.order.updateMany({
+            where: { id: payment.orderId, status: "PENDING" },
             data: { status: "FAILED" },
+          });
+
+          await tx.outboxEvent.create({
+            data: {
+              aggregateType: "Payment",
+              aggregateId: payment.id,
+              eventType: EVENT_TYPES.PAYMENT_FAILED,
+              payload: {
+                paymentId: payment.id,
+                orderId: payment.orderId,
+                orderNumber: payment.order.orderNumber,
+                userId: payment.userId,
+                reason: event.failureReason ?? "Payment declined",
+              },
+            },
+          });
+        } else if (event.eventType === "payment.cancelled") {
+          await tx.payment.update({
+            where: { id: payment.id },
+            data: { status: "CANCELLED" },
+          });
+        } else if (event.eventType === "payment.refunded") {
+          await tx.payment.update({
+            where: { id: payment.id },
+            data: { status: "REFUNDED" },
           });
         }
 
-        await tx.outboxEvent.create({
-          data: {
-            aggregateType: "Payment",
-            aggregateId: payment.id,
-            eventType: EVENT_TYPES.PAYMENT_FAILED,
-            payload: {
-              paymentId: payment.id,
-              orderId: payment.orderId,
-              orderNumber: payment.order.orderNumber,
-              userId: payment.userId,
-              reason: event.failureReason ?? "Payment declined",
-            },
-          },
-        });
-      } else if (event.eventType === "payment.cancelled") {
-        await tx.payment.update({
-          where: { id: payment.id },
-          data: { status: "CANCELLED" },
-        });
-      } else if (event.eventType === "payment.refunded") {
-        await tx.payment.update({
-          where: { id: payment.id },
-          data: { status: "REFUNDED" },
-        });
+        return {
+          duplicate: false,
+          eventId: event.eventId,
+          paymentId: payment.id,
+        };
+      });
+    } catch (err: unknown) {
+      // Handle concurrent duplicate webhook deliveries racing on processed_messages
+      const prismaErr = err as { code?: string };
+      if (prismaErr?.code === "P2002") {
+        return { duplicate: true, eventId: event.eventId };
       }
-
-      return {
-        duplicate: false,
-        eventId: event.eventId,
-        paymentId: payment.id,
-      };
-    });
+      throw err;
+    }
   },
 };

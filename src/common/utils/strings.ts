@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 
 export function slugify(input: string): string {
   return input
@@ -37,6 +37,6 @@ export function sanitizeFilename(name: string): string {
 
 export function generateOrderNumber(): string {
   const ts = Date.now().toString(36).toUpperCase();
-  const rand = Math.random().toString(36).slice(2, 7).toUpperCase();
+  const rand = randomBytes(4).toString("hex").toUpperCase();
   return `ORD-${ts}-${rand}`;
 }

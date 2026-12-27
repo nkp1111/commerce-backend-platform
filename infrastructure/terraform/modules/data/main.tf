@@ -138,6 +138,7 @@ resource "aws_elasticache_replication_group" "redis" {
   at_rest_encryption_enabled = true
   transit_encryption_enabled = true
   automatic_failover_enabled = var.redis_num_cache_clusters > 1
+  multi_az_enabled           = var.redis_num_cache_clusters > 1
 }
 
 # Application secrets shell in Secrets Manager (values populated out-of-band, never in Terraform state)

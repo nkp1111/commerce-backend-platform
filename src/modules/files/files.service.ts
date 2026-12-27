@@ -48,6 +48,8 @@ export const filesService = {
       method: "PUT",
       requiredHeaders: {
         "Content-Type": input.mimeType,
+        "Content-Length": String(input.sizeBytes),
+        "x-amz-server-side-encryption": "AES256",
       },
     };
   },
@@ -94,6 +96,13 @@ export const filesService = {
     actor: { id: string; role: UserRoleType },
   ) {
     const file = await filesService.getFile(fileId, actor);
+    if (file.status !== "UPLOADED") {
+      throw new AppError(
+        "File upload has not been confirmed yet",
+        409,
+        "CONFLICT",
+      );
+    }
     const downloadUrl = await s3Storage.getPresignedDownloadUrl({
       bucket: file.bucket,
       key: file.objectKey,

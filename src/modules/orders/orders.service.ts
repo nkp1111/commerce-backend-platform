@@ -124,7 +124,7 @@ export const ordersService = {
 
             if (updated.count === 0) {
               throw new AppError(
-                `Insufficient stock for product "${item.product.name}"`,
+                `Product "${item.product.name}" is unavailable or has insufficient stock`,
                 409,
                 "INSUFFICIENT_STOCK",
                 { productId: item.productId, requestedQuantity: item.quantity },
@@ -133,14 +133,19 @@ export const ordersService = {
 
             affectedProductIds.push(item.productId);
 
-            // Re-read authoritative price from DB snapshot
-            const unitPrice = item.product.price.toString();
+            // Re-read authoritative product snapshot after the atomic decrement lock
+            const freshProduct = await tx.product.findUniqueOrThrow({
+              where: { id: item.productId },
+              select: { name: true, sku: true, price: true },
+            });
+
+            const unitPrice = formatMoney(freshProduct.price);
             const lineTotal = multiplyMoney(unitPrice, item.quantity);
 
             orderItemsData.push({
               productId: item.productId,
-              productName: item.product.name,
-              productSku: item.product.sku,
+              productName: freshProduct.name,
+              productSku: freshProduct.sku,
               quantity: item.quantity,
               unitPrice,
               lineTotal,

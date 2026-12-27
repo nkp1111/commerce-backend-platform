@@ -1,7 +1,22 @@
+import { createRequire } from "node:module";
 import pino from "pino";
 import { env } from "./env.js";
 
-const usePretty = !env.isProduction && !env.isTest;
+const require = createRequire(import.meta.url);
+
+function canUsePinoPretty(): boolean {
+  if (env.isProduction || env.isTest) {
+    return false;
+  }
+  try {
+    require.resolve("pino-pretty");
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const usePretty = canUsePinoPretty();
 
 export const logger = pino({
   name: env.APP_NAME,

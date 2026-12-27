@@ -42,6 +42,7 @@ module "ecs" {
   sqs_order_events_arn        = module.data.sqs_order_events_arn
   sqs_order_events_dlq_url    = module.data.sqs_order_events_dlq_url
   sqs_order_events_dlq_arn    = module.data.sqs_order_events_dlq_arn
+  sqs_order_events_dlq_name   = module.data.sqs_order_events_dlq_name
   app_secrets_arn             = module.data.app_secrets_arn
   rds_master_secret_arn       = module.data.rds_master_secret_arn
   api_desired_count           = 1

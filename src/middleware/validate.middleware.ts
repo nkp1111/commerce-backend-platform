@@ -12,7 +12,7 @@ function formatZodIssues(error: z.ZodError) {
 
 export function validateBody<T extends z.ZodTypeAny>(schema: T) {
   return (req: Request, res: Response, next: NextFunction) => {
-    const result = schema.safeParse(req.body);
+    const result = schema.safeParse(req.body ?? {});
     if (!result.success) {
       return sendError(
         res,

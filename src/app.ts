@@ -13,6 +13,7 @@ import { requestLoggerMiddleware } from "./middleware/request-logger.middleware.
 import { createRateLimiter } from "./middleware/rate-limit.middleware.js";
 import { notFoundMiddleware } from "./middleware/not-found.middleware.js";
 import { errorMiddleware } from "./middleware/error.middleware.js";
+import { AppError } from "./common/errors/app-error.js";
 import { sendSuccess } from "./common/utils/response.js";
 
 const app = express();
@@ -31,7 +32,9 @@ app.use(
       if (!origin || env.corsAllowedOrigins.includes(origin)) {
         return callback(null, true);
       }
-      return callback(new Error("Origin not allowed by CORS"));
+      return callback(
+        new AppError("Origin not allowed by CORS", 403, "AUTHORIZATION_ERROR"),
+      );
     },
     credentials: true,
     allowedHeaders: [
